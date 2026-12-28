@@ -25,14 +25,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .layout{display:grid;grid-template-columns:13rem minmax(0,41.5rem);column-gap:clamp(2.75rem,6vw,5.25rem);justify-content:center;max-width:65rem;margin:auto;padding:3.75rem 1.9rem 5rem}
 main{min-width:0}
 aside{position:sticky;top:2.5rem;align-self:start;max-height:calc(100dvh - 4rem);overflow:auto;padding:4px;scrollbar-width:thin}
-.brand{position:relative;display:flex;align-items:center;gap:10px;width:fit-content;height:38px;color:var(--navy)}
-.brand .wordmark{width:112px;height:auto;display:block}
-.dial{order:-1;width:38px;height:38px;display:block;position:relative;pointer-events:none}
-.hatch{position:absolute;width:32px;height:32px;left:3px;top:3px;opacity:.35}
+.brand{position:relative;display:grid;place-items:center;width:3rem;height:3rem;margin:-2px 0 0 -3px;color:var(--navy);border-radius:50%}
+.dial{width:100%;height:100%;display:block;position:relative;pointer-events:none}
+.brand:focus-visible{outline-offset:0}
+.hatch{position:absolute;inset:8%;width:84%;height:84%;opacity:.35}
 .needle{transform-origin:24px 24px;transform:rotate(-42deg)}
 .brand:hover .needle{color:#db492a}
 #contents{display:none}
-#toc{margin-top:2rem;color:var(--mut);font:400 .93rem/1.35 var(--sans)}
+#toc{margin-top:1.5rem;color:var(--mut);font:400 .93rem/1.35 var(--sans)}
 .toc-title,#contents{color:var(--ink);font:600 1rem/1.35 var(--display)}
 .toc-title{margin-bottom:.55rem}
 #toc ul{list-style:none;padding:0}
@@ -45,6 +45,7 @@ h1{color:var(--navy);letter-spacing:-.045em;font-size:3.25rem;font-weight:500;li
 .sub{display:block;margin:.4rem 0 1.1rem;color:var(--ink);letter-spacing:-.016em;font:400 1.64rem/1.18 var(--book)}
 .by{font:400 .93rem/1.6 var(--sans);color:var(--mut)}
 .by span{white-space:nowrap}
+.by strong{font-weight:700;color:var(--ink)}
 .actions{margin:1.18rem 0 1.85rem;display:flex;gap:.6rem}
 .actions a{font:500 .93rem/1.3 var(--display);color:var(--navy);border:1px solid currentColor;text-decoration:none;border-radius:5px;padding:6px 15px}
 .actions a[href]:hover{color:var(--paper);background:var(--navy);border-color:var(--navy)}
@@ -144,9 +145,12 @@ dialog .flex{padding:8px 16px;border-bottom:1px solid #eee}
 .refs li::marker,.refs span{color:var(--mut);font:400 .9rem/1.4 var(--sans)}
 .refs span{display:block;margin-top:.2rem}
 .refs li:target{background:#e5ede5;outline:5px solid #e5ede5}
+.lab-credit{margin-top:2.5rem;padding-top:1.75rem;border-top:1px solid var(--rule)}
+.lab-credit img{display:block;width:clamp(5.5rem,16vw,6.5rem);height:auto;margin-inline:auto}
 @media(max-width:960px){
  .layout{display:block;max-width:45.5rem;padding:1.6rem 2rem 4rem}
  aside{position:static;max-height:none;overflow:visible;display:grid;grid-template-columns:1fr auto;align-items:center;padding:0 0 1rem;border-bottom:1px solid var(--rule);margin-bottom:1.7rem}
+ .brand{width:44px;height:44px;margin-top:0}
  .toc-title{display:none}
  #contents{display:flex;align-items:center;gap:10px;min-height:40px;text-decoration:none}
  #contents span{width:8px;height:8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);margin-right:4px}
@@ -157,8 +161,6 @@ dialog .flex{padding:8px 16px;border-bottom:1px solid #eee}
 @media(max-width:660px){
  .layout{padding:1rem 1.18rem 3rem}
  body{font-size:1.125rem}
- .brand{gap:8px}
- .brand .wordmark{width:99px}
  h1{font-size:clamp(2.15rem,9vw,2.78rem)}
  .sub{font-size:1.39rem}
  h2{font-size:1.46rem}
