@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotate the Loop · Blockwise Conformality for Looped Transformers</title>
+<meta name="description" content="Follow a single token through the same Transformer block. Explore rotations across depth and results on permutation tracking, graph connectivity and language modeling.">
+<meta property="og:title" content="Rotate the Loop"><meta property="og:description" content="A closer look at the linear map between passes of a looped Transformer."><meta property="og:image" content="cover.png">
+<link rel="preload" as="font" type="font/ttf" href="SpaceGrotesk_500.ttf" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="IBMPlexSans_400Regular.ttf" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&amp;display=swap">
+<script defer src="brand.js"></script><link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css"><script defer src="main.js"></script><script defer src="shuffles.js"></script><script defer src="connect.js"></script><script defer src="buckets.js"></script>
+</head><body>
+
+<div class="layout" id="top">
+<aside>
+<a href="#top" class="brand" aria-label="dunnolab · Back to top"><img class="wordmark" src="dunno.png" width="1500" height="405" alt="dunno"><img class="hatch" src="hatch.png" alt=""><svg class="dial" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M3 24h42M24 3v42" stroke="currentColor" opacity=".32"/><g class="needle"><path d="M5 24H41" stroke="currentColor" stroke-width="1.75"/><path d="M45 24l-10-4 2 4-2 4z" fill="currentColor"/><circle cx="5" cy="24" r="2.8" fill="#f5f3eb" stroke="currentColor"/></g><circle cx="24" cy="24" r="3" fill="#f5f3eb" stroke="currentColor" stroke-width="1.5"/></svg></a>
+<button id="contents" aria-expanded="false" aria-controls="toc">Contents <span aria-hidden="true"></span></button>
+<nav id="toc" aria-label="Contents"><div class="toc-title">Contents</div><ul><li><a href="#depth">Relative depth</a></li><li><a href="#method">The transition</a><ul><li><a href="#conformality">Blockwise conformality</a></li><li><a href="#propagation">Signal propagation</a></li></ul></li><li><a href="#tracking">State tracking</a><ul><li><a href="#permutations">Permutations</a></li><!-- <li><a href="#ablation">Rotation ablation</a></li> --></ul></li><li><a href="#connectivity">Graph connectivity</a><ul><li><a href="#paths">From 100 to 300 nodes</a></li></ul></li><li><a href="#language">Language modeling</a></li><li><a href="#cite">Citation</a></li><li><a href="#references">References</a></li></ul></nav>
+</aside>
+<main><header>
+<h1>Rotate the Loop <span class="sub">Blockwise Conformality for Looped Transformers</span></h1>
+<div class="by"><span>Alexey Zemtsov</span>, <span>Albina Klepach</span>, <span>Vadim Lomshakov</span>, <span>Andrei Polubarov</span>, <span>Nikita Lyubaykin</span>, <span>Alexander Derevyagin</span>, <span>Vladislav Kurenkov</span>, <span>Alexander Nikulin</span></div>
+
+<div class="actions"><a href="https://arxiv.org/abs/2610.14030">arXiv</a><a href="#cite">BibTeX</a><button type="button" disabled class="code-soon">Code <span>· Coming soon</span></button>
+<!-- When published, add href with the URL of the first post to the link below. -->
+<a id="twitter-thread">Twitter thread<span> · Coming soon</span></a></div>
+</header>
+<article>
+<p>A looped Transformer runs the same block over and over. If it reads a signal on pass 10, how can it tell whether it was written 3 passes ago or 8?</p>
+<p><a href="#ref-rope">RoPE</a> rotates queries and keys to encode relative positions in a sequence. We use the same idea along the depth axis. The token stays in place while its state rotates between passes.</p>
+<section id="depth">
+<h2>Relative depth</h2>
+<p>Suppose the model writes a signal at the word <i>cat</i>. Each pass through the linear transition turns a pair of coordinates by the same angle. By pass 10, a signal from pass 2 has turned 8 times. One from pass 7 has turned only 3 times.</p>
+<figure class="helix">
+<div class="helix-top"><div class="phrase">The <strong>cat</strong> sat very still.</div><div class="origin-row"><span>Write at</span><div role="group" aria-label="Write depth"><button id="early" aria-pressed="true">Pass 2</button><button id="late" aria-pressed="false">Pass 7</button></div></div></div>
+<svg id="plot" viewBox="0 0 640 350" role="img" aria-label="The line through the ring centers represents depth. Each arrow shows the same pair of coordinates after a rotation and a contraction. The colored curve joins the arrow tips."></svg>
+<div class="control readout"><button id="play">Replay</button><label for="depthslider">Read at</label><input id="depthslider" type="range" min="2" max="12" value="10" step="1"><output for="depthslider" id="step">Pass 10</output></div>
+<figcaption><span id="remaining"></span> Each ring is one pass. The curve connects the arrow tips as the signal rotates and shrinks.</figcaption>
+</figure>
+<p>For a signal written at pass <i>s</i> and read at pass <i>t</i>, the total rotation in plane <i>i</i> depends on the gap between them.</p>
+<img class="math" src="equations/turn.svg" style="--tex-width:71.259" alt="Change in phase in plane i equals (t − s) times θᵢ.">
+<p>For a given pair, the angle per pass stays the same as the loop runs. Running the loop for another step requires no new depth embedding.</p>
+</section>
+<section id="method">
+<h2>The transition</h2>
+<p>We build on <a href="#ref-parcae">Parcae</a>. On each pass, a linear map acts on the previous state. The model adds a projection of the input and passes the result through the shared Transformer block.</p>
+<figure class="original parcae"><button class="expand" data-name="parcae" aria-label="Enlarge figure. Parcae applies the diagonal map to the previous state and adds the input before the shared block." aria-haspopup="dialog"><img src="paper/02-Parcae-Fig1-left.png" width="500" height="238" loading="lazy" alt="Parcae applies the diagonal map to the previous state and adds the input before the shared block."></button><figcaption><a href="https://arxiv.org/pdf/2604.12946#page=2">Parcae, Fig. 1 (left)</a> · Prairie et al. The matrix Ā in the upper left acts on the state coming back from the previous pass. <button class="zoom" data-name="parcae" aria-haspopup="dialog">Enlarge</button></figcaption></figure>
+<img class="math" src="equations/loop.svg" style="--tex-width:102.144" alt="h at t + 1 equals the shared block applied to A bar times h at t plus ΔBe.">
+<p>We change just the <strong class="green">transition matrix</strong>. Parcae scales each coordinate independently. We pair the coordinates, rotate each pair and share a decay rate across all pairs in a group.</p>
+<figure class="maps">
+<div><div class="map-name">Parcae</div><img class="math" src="equations/diagonal.svg" style="--tex-width:108.103" alt="A bar diagonal equals diag of alpha subscript 1 through alpha subscript d."><p>Each coordinate has its own decay rate.</p></div>
+<div><div class="map-name">Rotate the Loop</div><img class="math" src="equations/rotate.svg" style="--tex-width:117.946" alt="A bar is block diagonal with blocks c subscript g of i times R of theta subscript i."><p>Each group shares a <em>decay</em>. Each coordinate pair has its own <b>rotation</b>.</p></div>
+<figcaption>Each 2D plane <i>i</i> belongs to a group <i>g(i)</i>. The pairs in a group share a decay rate, but can turn by different amounts. See <a href="https://arxiv.org/pdf/2610.14030#page=5">equations 5–7</a>.</figcaption>
+</figure>
+<p>We learn a frequency <i>ωᵢ</i> for each coordinate pair. Multiplying it by the group’s time step gives the rotation angle for one pass. The same time step also enters the group’s decay rate.</p>
+<div class="angle-rule">
+<img class="math" src="equations/timestep.svg" style="--tex-width:78.621" alt="The time step in group g is softplus of delta subscript g.">
+<img class="math" src="equations/phase.svg" style="--tex-width:56.431" alt="The rotation angle in plane i is its frequency times the time step of its group.">
+</div>
+<h3 id="conformality">Blockwise conformality</h3>
+<p>Suppose one coordinate shrinks faster than its neighbor. Apply that rule to every point on a circle and you get an ellipse. Repeat it and two arrows that started far apart can end up pointing in almost the same direction.</p>
+<figure class="mathdemo"><svg viewBox="0 0 760 296" id="arrows" role="img" aria-label="Unequal scaling deforms a circle. Uniform scaling and rotation keep it circular."></svg>
+<div class="control"><label for="passes">Passes</label><input type="range" id="passes" min="0" max="8" value="4"><output id="passcount" for="passes">4 / 8</output></div>
+<figcaption>Both maps start with the same pair of arrows. The slider controls how many times we apply each map.</figcaption></figure>
+
+<p>With a common decay, both arrows shrink in the same proportion. Their angle stays fixed as they turn. This is what we mean by <i>blockwise conformality</i>. Different groups can still fade at different rates.</p>
+<details><summary>Why do the arrows keep their angle within a group?</summary>
+<p>In the slider above, the arrows get shorter as they turn. Figure 1 rescales them to the same length so you can compare their directions.</p>
+<figure class="original angles"><button class="expand" data-name="angles" aria-label="Enlarge figure. Vector directions under diagonal, conformal and blockwise conformal transitions." aria-haspopup="dialog"><img src="paper/03-RTL-Fig1.png" width="782" height="294" loading="lazy" alt="Vector directions under diagonal, conformal and blockwise conformal transitions."></button><figcaption><a href="https://arxiv.org/pdf/2610.14030#page=2">Figure 1</a>. All arrows are drawn at unit length. On the left, the directions crowd together. In the middle, the two arrows keep their separation. On the right, the same rule applies inside each group. <button class="zoom" data-name="angles" aria-haspopup="dialog">Enlarge</button></figcaption></figure>
+<p>Take a coordinate pair in group <i>g</i>. Apply its linear map <i>k</i> times. The scale factors multiply and the angles add.</p>
+<img class="math" src="equations/power.svg" style="--tex-width:104.419" alt="(c_g R(θ_i))ᵏ = c_gᵏ R(kθ_i)">
+<p>Within a group, the transition is a scalar times an orthogonal matrix. All inner products scale by the same factor.</p>
+<img class="math" src="equations/inner.svg" style="--tex-width:97.424" alt="The inner product of A_g u and A_g v equals c_g squared times the inner product of u and v.">
+<p>This angle guarantee holds within a group under the linear map. Different group scales can change angles across the whole state. The nonlinear block can change them too.</p></details>
+<p>Now take one of those arrows and compare its direction on every pair of passes. Where does the 3-pass gap from our opening example show up?</p>
+<figure class="original similarity"><button class="expand" data-name="similarity" aria-label="Enlarge figure. Cosine similarity of one signal at different depths under three linear maps." aria-haspopup="dialog"><img src="paper/04-RTL-Fig2.png" width="798" height="282" loading="lazy" alt="Cosine similarity of one signal at different depths under three linear maps."></button><figcaption><a href="https://arxiv.org/pdf/2610.14030#page=5">Figure 2</a>. Cosine similarity of one signal at passes <i>s</i> and <i>t</i> under the transition alone. Red means the directions agree, blue means they point opposite ways. <button class="zoom" data-name="similarity" aria-haspopup="dialog">Enlarge</button></figcaption></figure>
+<p>In the middle panel, move from passes 2 and 5 to passes 7 and 10. Both pairs sit on the same stripe because the arrow turns by the same amount in 3 passes. On the left, most late pairs look alike even when their gaps differ. On the right, the groups rotate and decay at different rates, so several patterns overlap.</p>
+<h3 id="propagation">Signal propagation</h3>
+<p>There’s a close parallel in recurrent networks. <a href="#ref-unitary">Arjovsky et al.</a> used a unitary recurrent matrix to control how gradients propagate over time. <a href="#ref-proj">Kiani et al.</a> later developed projUNN to train such matrices efficiently. We apply a related constraint between passes and allow the signal to decay at a different rate in each group.</p>
+<p>Attention and the MLP can change angles. But every time the state returns to the transition, all directions within a group still shrink by the same factor. Does that make a difference to the final prediction?</p>
+<p>We measured how sensitive the final prediction was to the state at each earlier pass. We ranked coordinates by their learned decay and compared the slowest and fastest quarters. A value of zero means the prediction is equally sensitive to both.</p>
+<figure class="original"><button class="expand" data-name="sensitivity" aria-label="Enlarge figure. Sensitivity to slow and fast coordinates through the trained loop and under the isolated transition." aria-haspopup="dialog"><img src="sensitivity.png" width="1981" height="752" loading="lazy" alt="Sensitivity to slow and fast coordinates through the trained loop and under the isolated transition."></button><figcaption>Left, sensitivity through the trained loop. Right, the linear transition alone. The vertical axis shows the log ratio of slow to fast coordinate usage. <button class="zoom" data-name="sensitivity" aria-haspopup="dialog">Enlarge</button></figcaption></figure>
+<p>With diagonal decay, the prediction was much more sensitive to the slow coordinates through most of the loop. With grouped rotations, the gap narrowed. The gradients suggest that a wider mix of fast and slow coordinates carried the signal to the final prediction, even through attention and the MLP.</p>
+</section>
+<section id="tracking">
+<h2>State tracking</h2>
+<p>Imagine shuffling 5 objects 128 times. If you miss the first shuffle, you can get every subsequent move right and still report the wrong final order. This is the permutation task we use to test state tracking, following <a href="#ref-state">Merrill and Sabharwal</a>.</p>
+<h3 id="permutations">Permutations</h3>
+<p>There are 120 possible orders of the 5 discs. Together they form <b>S₅</b>. The 60 orders reachable in an even number of swaps form <b>A₅</b>. Try swapping discs 1 and 2. A second swap puts you back in A₅, even if you swap a different pair.</p>
+<figure class="puzzle"><div class="flex"><strong id="swapcount">0 swaps</strong><button class="textbtn" id="reset">Reset</button></div>
+<div id="tokens"></div><div class="membership" aria-live="polite"><span id="even"></span><span>S₅ &nbsp;✓</span></div>
+<figcaption id="tip">Select two objects to exchange their positions.</figcaption></figure>
+
+<p>In the experiment, each input token describes one permutation. The two sequences below differ only in the first move. Switch between them at the final step to see which discs end up in different places.</p>
+<figure class="timeline">
+<div class="flex mode"><div role="group" aria-label="Shuffle sequence"><button id="a5" aria-pressed="true">A₅</button><button id="s5" aria-pressed="false">S₅</button></div>
+<label>Follow <select id="follow"><option value="-1">all discs</option><option value="0">disc 1</option><option value="1">disc 2</option><option value="2">disc 3</option><option value="3">disc 4</option><option value="4">disc 5</option></select></label></div>
+<svg id="braid" role="img" viewBox="0 0 660 354"></svg>
+<div class="order" id="current"></div>
+<div class="control"><label for="move">Shuffle</label><input type="range" min="0" max="128" value="4" id="move"><output for="move" id="count"></output></div>
+<div class="transport"><button id="first">Start</button><button id="back" aria-label="Previous shuffle">Back</button><button id="run128">Play from here</button><button id="next" aria-label="Next shuffle">Next</button><button id="last">Final</button></div>
+<figcaption><span id="trailnote"></span> The next 127 shuffles are identical.</figcaption>
+</figure>
+<p>The model predicts the running order at each position. We score the final token, where the answer depends on all 128 permutations. The pass count <i>T</i> tells us how many times the model runs its shared block.</p>
+<figure class="scores" id="table-1"><div class="score-title"><a href="https://arxiv.org/pdf/2610.14030#page=6">Table 1</a> · Last-token accuracy on A₅ and S₅</div><div class="switch-task" role="group" aria-label="Table 1 task"><button aria-pressed="true">A₅</button><button aria-pressed="false">S₅</button></div><table aria-label="Last-token accuracy on A₅ and S₅"><thead><tr><th rowspan="2" scope="col">Injection</th><th rowspan="2" scope="col"><i>G</i></th><th scope="colgroup" class="task0" colspan="3">A₅</th><th scope="colgroup" class="task1" colspan="3">S₅</th></tr><tr><th class="task0" scope="col"><i>T</i> = 16</th><th class="task0" scope="col"><i>T</i> = 32</th><th class="task0" scope="col"><i>T</i> = 48</th><th class="task1" scope="col"><i>T</i> = 16</th><th class="task1" scope="col"><i>T</i> = 32</th><th class="task1" scope="col"><i>T</i> = 48</th></tr></thead><tbody><tr><th scope="rowgroup" rowspan="1">Diagonal</th><th scope="row">—</th><td class="task0"><span>0.537</span> <small>±0.098</small></td><td class="task0"><span>0.692</span> <small>±0.097</small></td><td class="task0"><span>0.771</span> <small>±0.079</small></td><td class="task1"><span>0.398</span> <small>±0.096</small></td><td class="task1"><span>0.531</span> <small>±0.092</small></td><td class="task1"><span>0.604</span> <small>±0.084</small></td></tr>
+</tbody><tbody><tr><th scope="rowgroup" rowspan="9">Blockwise conformal</th><th scope="row">1</th><td class="task0"><span>0.628</span> <small>±0.066</small></td><td class="task0"><span>0.746</span> <small>±0.061</small></td><td class="task0"><span>0.795</span> <small>±0.050</small></td><td class="task1"><span>0.511</span> <small>±0.071</small></td><td class="task1"><span>0.624</span> <small>±0.065</small></td><td class="task1"><span>0.681</span> <small>±0.055</small></td></tr>
+<tr class="winner"><th scope="row">2</th><td class="task0"><span>0.812</span> <small>±0.058</small></td><td class="task0"><span>0.894</span> <small>±0.052</small></td><td class="task0"><span>0.926</span> <small>±0.040</small></td><td class="task1"><span>0.706</span> <small>±0.061</small></td><td class="task1"><span>0.808</span> <small>±0.054</small></td><td class="task1"><span>0.837</span> <small>±0.047</small></td></tr>
+<tr><th scope="row">4</th><td class="task0"><span>0.481</span> <small>±0.076</small></td><td class="task0"><span>0.573</span> <small>±0.074</small></td><td class="task0"><span>0.632</span> <small>±0.070</small></td><td class="task1"><span>0.364</span> <small>±0.074</small></td><td class="task1"><span>0.448</span> <small>±0.072</small></td><td class="task1"><span>0.502</span> <small>±0.068</small></td></tr>
+<tr><th scope="row">8</th><td class="task0"><span>0.527</span> <small>±0.071</small></td><td class="task0"><span>0.614</span> <small>±0.067</small></td><td class="task0"><span>0.679</span> <small>±0.063</small></td><td class="task1"><span>0.409</span> <small>±0.069</small></td><td class="task1"><span>0.491</span> <small>±0.065</small></td><td class="task1"><span>0.554</span> <small>±0.061</small></td></tr>
+<tr><th scope="row">16</th><td class="task0"><span>0.661</span> <small>±0.057</small></td><td class="task0"><span>0.766</span> <small>±0.053</small></td><td class="task0"><span>0.819</span> <small>±0.045</small></td><td class="task1"><span>0.542</span> <small>±0.061</small></td><td class="task1"><span>0.647</span> <small>±0.057</small></td><td class="task1"><span>0.693</span> <small>±0.049</small></td></tr>
+<tr><th scope="row">32</th><td class="task0"><span>0.603</span> <small>±0.069</small></td><td class="task0"><span>0.701</span> <small>±0.065</small></td><td class="task0"><span>0.757</span> <small>±0.059</small></td><td class="task1"><span>0.473</span> <small>±0.067</small></td><td class="task1"><span>0.576</span> <small>±0.063</small></td><td class="task1"><span>0.631</span> <small>±0.057</small></td></tr>
+<tr><th scope="row">64</th><td class="task0"><span>0.637</span> <small>±0.063</small></td><td class="task0"><span>0.724</span> <small>±0.057</small></td><td class="task0"><span>0.784</span> <small>±0.052</small></td><td class="task1"><span>0.518</span> <small>±0.061</small></td><td class="task1"><span>0.601</span> <small>±0.056</small></td><td class="task1"><span>0.664</span> <small>±0.051</small></td></tr>
+<tr><th scope="row">128</th><td class="task0"><span>0.676</span> <small>±0.049</small></td><td class="task0"><span>0.779</span> <small>±0.043</small></td><td class="task0"><span>0.824</span> <small>±0.041</small></td><td class="task1"><span>0.556</span> <small>±0.053</small></td><td class="task1"><span>0.661</span> <small>±0.047</small></td><td class="task1"><span>0.709</span> <small>±0.045</small></td></tr>
+<tr><th scope="row">256</th><td class="task0"><span>0.654</span> <small>±0.059</small></td><td class="task0"><span>0.741</span> <small>±0.054</small></td><td class="task0"><span>0.791</span> <small>±0.049</small></td><td class="task1"><span>0.533</span> <small>±0.057</small></td><td class="task1"><span>0.612</span> <small>±0.053</small></td><td class="task1"><span>0.676</span> <small>±0.049</small></td></tr>
+</tbody></table><figcaption>Last token after 128 permutations. Mean ± standard error over 10 seeds. <i>G</i> counts groups and <i>T</i> counts passes.</figcaption></figure>
+<p>At 32 passes, last-token accuracy rose from <b>69.2% to 89.4%</b> on A₅ and from <b>53.1% to 80.8%</b> on S₅. Training used up to 32 passes. At 48, the same A₅ checkpoints reached 92.6% with grouped rotations and 77.1% with the diagonal baseline.</p>
+<!-- Rotation ablation (Table 2). Restore together with the contents link.
+<h3 id="ablation">Rotation ablation</h3>
+<p>Part of the gain comes from sharing decay rates. To separate the two effects, we trained a model with the same groups and the rotations switched off.</p>
+<figure class="scores" id="table-2"><div class="score-title"><a href="https://arxiv.org/pdf/2610.14030#page=7">Table 2</a> · A₅ with and without rotation</div><table aria-label="A₅ with and without rotation"><thead><tr><th rowspan="2" scope="col">Injection</th><th rowspan="2" scope="col"><i>G</i></th><th scope="colgroup" class="task0" colspan="3">A₅</th></tr><tr><th class="task0" scope="col"><i>T</i> = 16</th><th class="task0" scope="col"><i>T</i> = 32</th><th class="task0" scope="col"><i>T</i> = 48</th></tr></thead><tbody><tr><th scope="rowgroup" rowspan="1">Diagonal</th><th scope="row">—</th><td class="task0"><span>0.537</span> <small>±0.098</small></td><td class="task0"><span>0.692</span> <small>±0.097</small></td><td class="task0"><span>0.771</span> <small>±0.079</small></td></tr>
+</tbody><tbody><tr><th scope="rowgroup" rowspan="5">Grouped diagonal</th><th scope="row">2</th><td class="task0"><span>0.721</span> <small>±0.051</small></td><td class="task0"><span>0.810</span> <small>±0.036</small></td><td class="task0"><span>0.858</span> <small>±0.033</small></td></tr>
+<tr><th scope="row">4</th><td class="task0"><span>0.694</span> <small>±0.054</small></td><td class="task0"><span>0.782</span> <small>±0.040</small></td><td class="task0"><span>0.831</span> <small>±0.037</small></td></tr>
+<tr><th scope="row">8</th><td class="task0"><span>0.668</span> <small>±0.057</small></td><td class="task0"><span>0.756</span> <small>±0.044</small></td><td class="task0"><span>0.808</span> <small>±0.040</small></td></tr>
+<tr><th scope="row">16</th><td class="task0"><span>0.644</span> <small>±0.061</small></td><td class="task0"><span>0.734</span> <small>±0.048</small></td><td class="task0"><span>0.788</span> <small>±0.043</small></td></tr>
+<tr><th scope="row">32</th><td class="task0"><span>0.619</span> <small>±0.066</small></td><td class="task0"><span>0.718</span> <small>±0.052</small></td><td class="task0"><span>0.786</span> <small>±0.047</small></td></tr>
+</tbody><tbody><tr class="winner"><th scope="rowgroup" rowspan="1">Blockwise conformal</th><th scope="row">2</th><td class="task0"><span>0.812</span> <small>±0.058</small></td><td class="task0"><span>0.894</span> <small>±0.052</small></td><td class="task0"><span>0.926</span> <small>±0.040</small></td></tr>
+</tbody></table><figcaption>Compare grouped diagonal and blockwise conformal at <i>G</i> = 2. Mean ± standard error over 10 seeds. <i>G</i> counts groups and <i>T</i> counts passes.</figcaption></figure>
+<p>At 32 passes, grouping alone raised A₅ accuracy from 69.2% to 81.0%. Adding rotation brought it to 89.4%, another <b>8.4 percentage points</b>. Whether the model uses phase to distinguish earlier signals from later ones remains an open question.</p>
+-->
+<details><summary>How many groups should you use?</summary><p>At fixed width, more groups allow more decay rates, but leave fewer coordinates in each group. The comparisons here use G = 2, selected in our sweeps. We kept that setting for the larger language models. Some other choices underperformed the diagonal baseline. The theory does not pick an optimal group count.</p></details>
+</section>
+<section id="connectivity">
+<h2>Graph connectivity</h2>
+<p><a href="#ref-graph">Merrill et al.</a> use <i>sorted deterministic graph connectivity</i> to study a difference between linear and nonlinear RNNs. Given a start node, a list of directed edges and a target, can you reach the target? Each node has at most one outgoing edge, and the edges arrive in topological order.</p>
+<p>In this small example, start at 1 and try to reach 11. Keep track of just one number, your current node. Take an edge if it starts there. Otherwise, skip it.</p>
+<figure id="walk">
+<div class="walkbar"><strong>Can 1 reach 11?</strong><div class="reroute" role="group" aria-label="Change the edge leaving node 3"><button aria-pressed="true">3 → 6</button><button aria-pressed="false">3 → 5</button></div></div>
+<svg id="network" role="img" viewBox="0 0 660 242"></svg>
+<div class="edge-list" role="group" aria-label="Read through a chosen edge"></div>
+<div class="walk-state" aria-live="polite"></div>
+<div class="transport"><button id="gstart">Start</button><button id="gback">Back</button><button id="gplay">Play</button><button id="gnext">Next</button><button id="gfinal">Final</button></div>
+<figcaption>Switch the edge leaving 3. The other 9 edges stay the same. Does the path still reach 11?</figcaption>
+</figure>
+
+<h3 id="paths">From 100 to 300 nodes</h3>
+<p>The benchmark hides two paths in a single list of edges. Following <a href="https://arxiv.org/pdf/2603.03612#page=30">Merrill et al., Appendix F</a>, assign each node to one of two buckets. Within each bucket, connect consecutive nodes in increasing order. Finally, sort all edges by their starting node. The first node can reach the last exactly when they share a bucket.</p>
+<p>We trained on graphs with up to 100 nodes. For the longer tests, we used 101–200 and 201–300. Try the largest graph below. Can you tell which path the last node belongs to before you separate the two?</p>
+<figure id="path-lab">
+<div class="path-row"><strong id="path-query">Can 0 reach 299?</strong><div class="reroute" role="group" aria-label="Number of nodes"><button data-size="100" aria-pressed="false">100</button><button data-size="200" aria-pressed="false">200</button><button data-size="300" aria-pressed="true">300</button></div></div>
+<div class="path-row path-meta"><span id="range-label"></span><button id="shuffle-graph">New graph</button></div>
+<svg id="wide-graph" viewBox="0 0 660 440" role="img" aria-label="Two directed paths over 300 nodes"></svg>
+<div class="path-row path-legend"><span id="path-a"></span><span id="path-b"></span></div>
+<div class="control path-progress"><button id="trace">Trace path</button><input type="range" min="0" max="298" step="1" value="0" id="edge-n" aria-label="Number of edges read"><output for="edge-n" id="edge-total"></output></div>
+<div class="path-row path-options"><button id="split-paths" aria-pressed="false">Separate paths</button><button id="change-last">Move last node</button></div>
+<p id="verdict" aria-live="polite"></p>
+<figcaption>Generated examples at the upper end of each size range. Each dot is a node. Read the rows in alternating directions, starting at the top left. The model receives encoded edges. Only the visualization shows the two buckets in color.</figcaption>
+</figure>
+<p>Moving just the last node flips the answer. The first part of the path stays the same, so the model has to keep track of where it is all the way to the end.</p>
+<p>The problem is L-complete. Merrill et al. show that a one-layer nonlinear RNN with logarithmic precision can solve it. We added two looped Transformers to the empirical comparison and asked how well they generalize to larger graphs.</p>
+
+<figure class="original"><button class="expand" data-name="connectivity" aria-label="Enlarge figure. Sorted deterministic graph connectivity accuracy for RNN, Transformer, Mamba, DeltaNet and two looped Transformers across three length ranges." aria-haspopup="dialog"><img src="connectivity.png" width="1740" height="720" loading="lazy" alt="Sorted deterministic graph connectivity accuracy for RNN, Transformer, Mamba, DeltaNet and two looped Transformers across three length ranges."></button><figcaption>Accuracy by graph size. Models trained on graphs with up to 100 nodes. The blue bars cover 101–200 and 201–300 nodes. The last two clusters are our looped models. <button class="zoom" data-name="connectivity" aria-haspopup="dialog">Enlarge</button></figcaption></figure>
+<p>On graphs with 201–300 nodes, the Transformer scored about 62% and the nonlinear RNN about 96%. The looped Transformer landed between them. Replacing diagonal decay with grouped rotations raised its accuracy from roughly <b>69% to 78%</b>.</p>
+</section>
+<section id="language">
+<h2>Language modeling</h2>
+<p>We varied the number of passes at evaluation for 60M, 140M and 370M looped language models. At 370M parameters and 8 passes, FineWeb validation perplexity was <b>12.66</b> with our transition and <b>14.90</b> with the diagonal baseline.</p>
+<figure class="original"><button class="expand" data-name="fineweb" aria-label="Enlarge figure. FineWeb validation perplexity and LAMBADA exact match versus layer applications per token for 60M, 140M and 370M models." aria-haspopup="dialog"><img src="fineweb.png" width="1879" height="698" loading="lazy" alt="FineWeb validation perplexity and LAMBADA exact match versus layer applications per token for 60M, 140M and 370M models."></button><figcaption>Solid lines show the blockwise model. Dashed lines show the diagonal baseline. Lower is better on FineWeb and higher is better on LAMBADA. One training run per model and size. <button class="zoom" data-name="fineweb" aria-haspopup="dialog">Enlarge</button></figcaption></figure><p>At 48 passes, our perplexity fell to <b>12.37</b>. The baseline stayed at 14.90. Across all 3 sizes, our model at 8 passes already had lower perplexity than the diagonal model at 48.</p>
+<figure class="budget">
+<table><caption>8 vs. 48 passes on FineWeb</caption>
+<thead><tr><th rowspan="2" scope="col">Size</th><th colspan="2" scope="colgroup">Validation PPL</th><th colspan="2" scope="colgroup">Layer applications per token</th></tr>
+<tr><th scope="col">Ours</th><th scope="col">Diagonal</th><th scope="col">Ours</th><th scope="col">Diagonal</th></tr></thead>
+<tbody><tr><th scope="row">60M</th><td>19.08</td><td>22.45</td><td>22</td><td>102</td></tr><tr><th scope="row">140M</th><td>16.56</td><td>19.47</td><td>20</td><td>100</td></tr><tr><th scope="row">370M</th><td>12.66</td><td>14.90</td><td>40</td><td>200</td></tr></tbody></table>
+<figcaption>Ours uses 8 passes. The diagonal baseline uses 48. Lower perplexity is better. Layer counts include the input and output stacks and each application of the shared layers. Runtime also depends on the implementation.</figcaption></figure>
+<p>On LAMBADA the model must supply the final word of a passage exactly. At 370M parameters and 48 passes, the diagonal model got 35.7% right and ours got 43.5% right.</p>
+</section>
+<section id="cite"><h2>Citation</h2><div class="citation-box"><div class="bib-head"><span>BibTeX</span><button id="copy"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="11" height="11" rx="1.5"/><path d="M4 13H2V2H13V4"/></svg><span id="copy-label" aria-live="polite">Copy BibTeX</span></button></div><pre id="bib" tabindex="0" aria-label="BibTeX entry">@article{zemtsov2026rotate,
+  title={Rotate the Loop: Blockwise Conformality for Looped Transformers},
+  author={Zemtsov, Alexey and Klepach, Albina and Lomshakov, Vadim and Polubarov, Andrei and Lyubaykin, Nikita and Derevyagin, Alexander and Kurenkov, Vladislav and Nikulin, Alexander},
+  journal={arXiv preprint arXiv:2610.14030},
+  year={2026},
+  doi={10.48550/arXiv.2610.14030}
+}</pre></div></section>
+<section id="references"><h2>References</h2>
+<ol class="refs">
+<li id="ref-rope"><a href="https://arxiv.org/abs/2104.09864">RoFormer: Enhanced Transformer with Rotary Position Embedding</a><span>Su et al. · 2021</span></li>
+<li id="ref-parcae"><a href="https://arxiv.org/abs/2604.12946">Parcae: Scaling Laws for Stable Looped Language Models</a><span>Prairie et al. · 2026</span></li>
+<li id="ref-unitary"><a href="https://proceedings.mlr.press/v48/arjovsky16.html">Unitary Evolution Recurrent Neural Networks</a><span>Arjovsky, Shah and Bengio · ICML 2016</span></li>
+<li id="ref-proj"><a href="https://arxiv.org/abs/2203.05483">projUNN: Efficient Method for Training Deep Networks with Unitary Matrices</a><span>Kiani et al. · NeurIPS 2022</span></li>
+<li id="ref-state"><a href="https://arxiv.org/abs/2503.03961">A Little Depth Goes a Long Way: The Expressive Power of Log-Depth Transformers</a><span>Merrill and Sabharwal · 2025</span></li>
+<li id="ref-graph"><a href="https://arxiv.org/abs/2603.03612">Why Are Linear RNNs More Parallelizable?</a><span>Merrill et al. · 2026 · Definition 11, Theorem 2 and Appendix F</span></li>
+</ol>
+</section>
+</article>
+</main>
+
+</div>
+<dialog id="viewer" aria-label="Full-size figure"><div class="flex"><button id="magnify">Zoom in</button><button id="close" aria-label="Close figure">×</button></div><div id="sheet"><img id="large" alt=""></div></dialog>
+</body></html>
